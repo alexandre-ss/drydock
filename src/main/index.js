@@ -42,15 +42,25 @@ app.whenReady().then(() => {
 
     createWindow()
 
+    let activeSession = null;
+
     // IPC Handlers
     ipcMain.handle('ssh-connect', async (event, config) => {
         return new Promise((resolve, reject) => {
+            // Close existing session if any
+            if (activeSession) {
+                try { activeSession.end(); } catch (e) { }
+                activeSession = null;
+            }
+
             const conn = new Client();
 
             const connectionConfig = {
                 host: config.host,
                 port: config.port,
                 username: config.username,
+                readyTimeout: 20000,
+                keepaliveInterval: 1000
             };
 
             if (config.password) {
@@ -59,7 +69,6 @@ app.whenReady().then(() => {
 
             if (config.privateKeyPath) {
                 try {
-                    // sync read is fine here as it's triggered by user action and file is small
                     connectionConfig.privateKey = require('fs').readFileSync(config.privateKeyPath);
                 } catch (readErr) {
                     reject({ success: false, message: `Failed to read key file: ${readErr.message}` });
@@ -69,12 +78,56 @@ app.whenReady().then(() => {
 
             conn.on('ready', () => {
                 console.log('Client :: ready');
-                conn.end();
+                activeSession = conn;
                 resolve({ success: true, message: 'Connected successfully' });
             }).on('error', (err) => {
                 console.error('Client :: error', err);
                 reject({ success: false, message: err.message });
             }).connect(connectionConfig);
+        });
+    });
+
+    ipcMain.handle('ssh-disconnect', async () => {
+        if (activeSession) {
+            activeSession.end();
+            activeSession = null;
+        }
+        return { success: true };
+    });
+
+    ipcMain.handle('docker-command', async (event, command) => {
+        if (!activeSession) {
+            throw new Error('No active SSH session');
+        }
+
+        return new Promise((resolve, reject) => {
+            // Simple whitelist check for security (MVP level)
+            if (!command.startsWith('docker')) {
+                reject(new Error('Only docker commands are allowed'));
+                return;
+            }
+
+            activeSession.exec(command, (err, stream) => {
+                if (err) {
+                    reject(err);
+                    return;
+                }
+
+                let stdout = '';
+                let stderr = '';
+
+                stream.on('close', (code, signal) => {
+                    if (code === 0) {
+                        resolve(stdout);
+                    } else {
+                        reject(new Error(stderr || stdout || `Command exited with code ${code}`));
+                    }
+                }).on('data', (data) => {
+                    stdout += data;
+                }).stderr.on('data', (data) => {
+                    stderr += data;
+                });
+            });
         });
     });
 

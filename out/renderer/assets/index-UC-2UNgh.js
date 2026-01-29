@@ -7039,9 +7039,57 @@ const AlertCircle = createLucideIcon("AlertCircle", [
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
+const Box = createLucideIcon("Box", [
+  [
+    "path",
+    {
+      d: "M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z",
+      key: "hh9hay"
+    }
+  ],
+  ["path", { d: "m3.3 7 8.7 5 8.7-5", key: "g66t2b" }],
+  ["path", { d: "M12 22V12", key: "d0xqtd" }]
+]);
+/**
+ * @license lucide-react v0.300.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+const Play = createLucideIcon("Play", [
+  ["polygon", { points: "5 3 19 12 5 21 5 3", key: "191637" }]
+]);
+/**
+ * @license lucide-react v0.300.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
 const Plus = createLucideIcon("Plus", [
   ["path", { d: "M5 12h14", key: "1ays0h" }],
   ["path", { d: "M12 5v14", key: "s699le" }]
+]);
+/**
+ * @license lucide-react v0.300.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+const RefreshCcw = createLucideIcon("RefreshCcw", [
+  ["path", { d: "M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8", key: "14sxne" }],
+  ["path", { d: "M3 3v5h5", key: "1xhq8a" }],
+  ["path", { d: "M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16", key: "1hlbsb" }],
+  ["path", { d: "M16 16h5v5", key: "ccwih5" }]
+]);
+/**
+ * @license lucide-react v0.300.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+const RotateCw = createLucideIcon("RotateCw", [
+  ["path", { d: "M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8", key: "1p45f6" }],
+  ["path", { d: "M21 3v5h-5", key: "1q7to0" }]
 ]);
 /**
  * @license lucide-react v0.300.0 - ISC
@@ -7072,9 +7120,8 @@ const Server = createLucideIcon("Server", [
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
-const Terminal = createLucideIcon("Terminal", [
-  ["polyline", { points: "4 17 10 11 4 5", key: "akl6gq" }],
-  ["line", { x1: "12", x2: "20", y1: "19", y2: "19", key: "q2wloq" }]
+const Square = createLucideIcon("Square", [
+  ["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2", key: "afitv7" }]
 ]);
 /**
  * @license lucide-react v0.300.0 - ISC
@@ -7958,56 +8005,134 @@ function AddHostModal({ isOpen, onClose, onSave }) {
     ] })
   ] }) });
 }
+const DockerService = {
+  async listContainers() {
+    try {
+      const output = await window.api.execDockerCommand('docker ps -a --format "{{json .}}"');
+      if (!output || !output.trim()) return [];
+      const containers = output.trim().split("\n").map((line) => {
+        try {
+          const raw = JSON.parse(line);
+          return {
+            id: raw.ID,
+            image: raw.Image,
+            name: raw.Names,
+            status: raw.Status,
+            state: raw.State,
+            // running, exited, etc. usually exposed in newer docker versions or inferred
+            ports: raw.Ports,
+            created: raw.CreatedAt
+          };
+        } catch (e) {
+          console.warn("Failed to parse Docker output line:", line, e);
+          return null;
+        }
+      }).filter(Boolean);
+      return containers;
+    } catch (error) {
+      console.error("Failed to list containers:", error);
+      throw error;
+    }
+  },
+  async startContainer(id2) {
+    return window.api.execDockerCommand(`docker start ${id2}`);
+  },
+  async stopContainer(id2) {
+    return window.api.execDockerCommand(`docker stop ${id2}`);
+  },
+  async restartContainer(id2) {
+    return window.api.execDockerCommand(`docker restart ${id2}`);
+  }
+};
 function Dashboard() {
   const { activeHostId, status, setStatus, setError, error } = useConnectionStore();
   const { hosts } = useHostStore();
+  const [containers, setContainers] = reactExports.useState([]);
+  const [loadingContainers, setLoadingContainers] = reactExports.useState(false);
   const host = hosts.find((h) => h.id === activeHostId);
+  const fetchContainers = async () => {
+    setLoadingContainers(true);
+    try {
+      const data = await DockerService.listContainers();
+      setContainers(data);
+    } catch (err) {
+      console.error("Failed to fetch containers", err);
+    } finally {
+      setLoadingContainers(false);
+    }
+  };
+  const handleAction = async (id2, action) => {
+    try {
+      if (action === "start") await DockerService.startContainer(id2);
+      if (action === "stop") await DockerService.stopContainer(id2);
+      if (action === "restart") await DockerService.restartContainer(id2);
+      fetchContainers();
+    } catch (err) {
+      console.error(`Failed to ${action} container`, err);
+    }
+  };
   reactExports.useEffect(() => {
     if (!host) return;
     const connect = async () => {
       setStatus("connecting");
       try {
         console.log("Connecting to", host.ip);
-        const result = await window.api.connectSSH({
+        await window.api.connectSSH({
           host: host.ip,
           port: parseInt(host.port),
           username: host.username,
           password: host.password || void 0,
           privateKeyPath: host.privateKey || void 0
         });
-        console.log("Connection result:", result);
         setStatus("connected");
+        fetchContainers();
       } catch (err) {
         console.error("Connection failed:", err);
         setError(err.message || "Failed to connect");
+        setStatus("error");
       }
     };
     connect();
     return () => {
+      window.api.disconnectSSH();
     };
   }, [host, setStatus, setError]);
   if (!host) return null;
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { style: { padding: "2rem" }, children: [
-    /* @__PURE__ */ jsxRuntimeExports.jsxs("header", { style: { marginBottom: "2rem", paddingBottom: "1rem", borderBottom: "1px solid var(--border-color)" }, children: [
-      /* @__PURE__ */ jsxRuntimeExports.jsx("h1", { style: { fontSize: "1.5rem", fontWeight: 600 }, children: host.name }),
-      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { style: { display: "flex", alignItems: "center", gap: "0.5rem", marginTop: "0.5rem", color: "var(--text-secondary)" }, children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { style: {
-          display: "inline-block",
-          width: "8px",
-          height: "8px",
-          borderRadius: "50%",
-          background: status === "connected" ? "var(--success)" : status === "connecting" ? "yellow" : "var(--error)"
-        } }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: status.charAt(0).toUpperCase() + status.slice(1) }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "•" }),
-        /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { children: [
-          host.username,
-          "@",
-          host.ip,
-          ":",
-          host.port
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("header", { style: { marginBottom: "2rem", paddingBottom: "1rem", borderBottom: "1px solid var(--border-color)", display: "flex", justifyContent: "space-between", alignItems: "center" }, children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("h1", { style: { fontSize: "1.5rem", fontWeight: 600 }, children: host.name }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { style: { display: "flex", alignItems: "center", gap: "0.5rem", marginTop: "0.5rem", color: "var(--text-secondary)" }, children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { style: {
+            display: "inline-block",
+            width: "8px",
+            height: "8px",
+            borderRadius: "50%",
+            background: status === "connected" ? "var(--success)" : status === "connecting" ? "yellow" : "var(--error)"
+          } }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: status.charAt(0).toUpperCase() + status.slice(1) }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "•" }),
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { children: [
+            host.username,
+            "@",
+            host.ip,
+            ":",
+            host.port
+          ] })
         ] })
-      ] })
+      ] }),
+      status === "connected" && /* @__PURE__ */ jsxRuntimeExports.jsxs(
+        "button",
+        {
+          onClick: fetchContainers,
+          disabled: loadingContainers,
+          style: { background: "transparent", border: "1px solid var(--border-color)", color: "var(--text-primary)", padding: "0.5rem", borderRadius: "4px", cursor: "pointer", display: "flex", alignItems: "center", gap: "0.5rem" },
+          children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx(RefreshCcw, { size: 16, className: loadingContainers ? "animate-spin" : "" }),
+            "Refresh"
+          ]
+        }
+      )
     ] }),
     status === "connecting" && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { style: { display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", height: "400px", gap: "1rem" }, children: [
       /* @__PURE__ */ jsxRuntimeExports.jsx(Activity, { className: "animate-pulse", size: 48, color: "var(--accent-primary)" }),
@@ -8020,13 +8145,59 @@ function Dashboard() {
       ] }),
       /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: error })
     ] }),
-    status === "connected" && /* @__PURE__ */ jsxRuntimeExports.jsx("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))", gap: "1rem" }, children: /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { style: { background: "var(--bg-secondary)", padding: "1.5rem", borderRadius: "8px", border: "1px solid var(--border-color)" }, children: [
+    status === "connected" && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
       /* @__PURE__ */ jsxRuntimeExports.jsxs("h3", { style: { fontSize: "1rem", fontWeight: 600, marginBottom: "1rem", display: "flex", alignItems: "center", gap: "0.5rem" }, children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsx(Terminal, { size: 18 }),
-        " Docker Info"
+        /* @__PURE__ */ jsxRuntimeExports.jsx(Box, { size: 18 }),
+        " Containers (",
+        containers.length,
+        ")"
       ] }),
-      /* @__PURE__ */ jsxRuntimeExports.jsx("p", { style: { color: "var(--text-secondary)" }, children: "Connected successfully. Docker integration pending implementation." })
-    ] }) })
+      containers.length === 0 && !loadingContainers ? /* @__PURE__ */ jsxRuntimeExports.jsx("div", { style: { padding: "2rem", textAlign: "center", color: "var(--text-secondary)", background: "var(--bg-secondary)", borderRadius: "8px" }, children: "No containers found." }) : /* @__PURE__ */ jsxRuntimeExports.jsx("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(350px, 1fr))", gap: "1rem" }, children: containers.map((container) => /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { style: { background: "var(--bg-secondary)", padding: "1.5rem", borderRadius: "8px", border: "1px solid var(--border-color)" }, children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "start", marginBottom: "1rem" }, children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx("h4", { style: { fontWeight: 600, fontSize: "1.1rem", marginBottom: "0.25rem" }, children: container.name }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("div", { style: { fontSize: "0.875rem", color: "var(--text-secondary)", fontFamily: "monospace" }, children: container.image })
+          ] }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("div", { style: {
+            padding: "0.25rem 0.5rem",
+            borderRadius: "4px",
+            fontSize: "0.75rem",
+            fontWeight: 600,
+            background: container.status.includes("Up") ? "rgba(34, 197, 94, 0.2)" : "rgba(239, 68, 68, 0.2)",
+            color: container.status.includes("Up") ? "#4ade80" : "#f87171"
+          }, children: container.status })
+        ] }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { style: { display: "flex", gap: "0.5rem", marginTop: "1rem" }, children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx(
+            "button",
+            {
+              onClick: () => handleAction(container.id, "start"),
+              title: "Start",
+              style: { flex: 1, padding: "0.5rem", background: "var(--bg-primary)", border: "1px solid var(--border-color)", color: "var(--text-primary)", borderRadius: "4px", cursor: "pointer", display: "flex", justifyContent: "center" },
+              children: /* @__PURE__ */ jsxRuntimeExports.jsx(Play, { size: 16 })
+            }
+          ),
+          /* @__PURE__ */ jsxRuntimeExports.jsx(
+            "button",
+            {
+              onClick: () => handleAction(container.id, "stop"),
+              title: "Stop",
+              style: { flex: 1, padding: "0.5rem", background: "var(--bg-primary)", border: "1px solid var(--border-color)", color: "var(--text-primary)", borderRadius: "4px", cursor: "pointer", display: "flex", justifyContent: "center" },
+              children: /* @__PURE__ */ jsxRuntimeExports.jsx(Square, { size: 16 })
+            }
+          ),
+          /* @__PURE__ */ jsxRuntimeExports.jsx(
+            "button",
+            {
+              onClick: () => handleAction(container.id, "restart"),
+              title: "Restart",
+              style: { flex: 1, padding: "0.5rem", background: "var(--bg-primary)", border: "1px solid var(--border-color)", color: "var(--text-primary)", borderRadius: "4px", cursor: "pointer", display: "flex", justifyContent: "center" },
+              children: /* @__PURE__ */ jsxRuntimeExports.jsx(RotateCw, { size: 16 })
+            }
+          )
+        ] })
+      ] }, container.id)) })
+    ] })
   ] });
 }
 function App() {
