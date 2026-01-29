@@ -24,10 +24,12 @@ export const useHostStore = create(
 
 export const useConnectionStore = create((set) => ({
     activeHostId: null,
+    activeView: 'containers',
     status: 'disconnected', // disconnected, connecting, connected, error
     error: null,
-    setActiveHost: (id) => set({ activeHostId: id }),
+    setActiveHost: (id) => set({ activeHostId: id, activeView: 'containers' }),
+    setActiveView: (view) => set({ activeView: view }),
     setStatus: (status) => set({ status }),
     setError: (error) => set({ error, status: 'error' }),
-    reset: () => set({ status: 'disconnected', error: null, activeHostId: null })
+    reset: () => set({ status: 'disconnected', error: null, activeHostId: null, activeView: 'containers' })
 }))
